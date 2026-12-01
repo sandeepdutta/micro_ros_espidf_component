@@ -10,8 +10,12 @@ else
 	BUILD_TYPE = Release
 endif
 
-CFLAGS_INTERNAL := $(X_CFLAGS) -ffunction-sections -fdata-sections
-CXXFLAGS_INTERNAL := $(X_CXXFLAGS) -ffunction-sections -fdata-sections
+# ESP-IDF >= 6 passes compiler flags as response files (@"path/to/cflags").
+# Expand them inline (dropping quotes) so they can be substituted into the toolchain file.
+expand_rsp = $(foreach f,$(1),$(if $(filter @%,$(f)),$(shell tr -d '"' < $(subst ",,$(patsubst @%,%,$(f)))),$(f)))
+
+CFLAGS_INTERNAL := $(call expand_rsp,$(X_CFLAGS)) -ffunction-sections -fdata-sections
+CXXFLAGS_INTERNAL := $(call expand_rsp,$(X_CXXFLAGS)) -ffunction-sections -fdata-sections
 
 all: $(EXTENSIONS_DIR)/libmicroros.a
 
@@ -112,22 +116,22 @@ ifeq ($(IDF_TARGET),$(filter $(IDF_TARGET),esp32s2 esp32c3 esp32s3))
 		echo $(UROS_DIR)/atomic_workaround; \
 		mkdir $(UROS_DIR)/atomic_workaround; cd $(UROS_DIR)/atomic_workaround; \
 		$(X_AR) x $(UROS_DIR)/install/lib/librcutils.a; \
-		$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_fetch_add_8; \
+		$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_fetch_add_8; \
 		if [ $(IDF_VERSION_MAJOR) -ge 4 ] && [ $(IDF_VERSION_MINOR) -ge 3 ]; then \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_load_8; \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_store_8; \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_exchange_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_load_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_store_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_exchange_8; \
 		fi; \
 		if [ $(IDF_VERSION_MAJOR) -ge 4 ] && [ $(IDF_VERSION_MINOR) -ge 4 ]; then \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_load_8; \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_store_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_load_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_store_8; \
 		fi; \
 		if [ $(IDF_VERSION_MAJOR) -ge 5 ] && [ $(IDF_VERSION_MINOR) -ge 0 ]; then \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_load_8; \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_store_8; \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_exchange_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_load_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_store_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_exchange_8; \
 		fi; \
-		$(X_AR) rc -s librcutils.a *.obj; \
+		$(X_AR) rc -s librcutils.a *.o*; \
 		cp -rf librcutils.a  $(UROS_DIR)/install/lib/librcutils.a; \
 		cd ..; \
 		rm -rf $(UROS_DIR)/atomic_workaround;
@@ -136,13 +140,13 @@ ifeq ($(IDF_TARGET),$(filter $(IDF_TARGET),esp32))
 		echo $(UROS_DIR)/atomic_workaround; \
 		mkdir $(UROS_DIR)/atomic_workaround; cd $(UROS_DIR)/atomic_workaround; \
 		$(X_AR) x $(UROS_DIR)/install/lib/librcutils.a; \
-		$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_fetch_add_8; \
+		$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_fetch_add_8; \
 		if [ $(IDF_VERSION_MAJOR) -ge 5 ] && [ $(IDF_VERSION_MINOR) -ge 3 ]; then \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_load_8; \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_store_8; \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_exchange_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_load_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_store_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_exchange_8; \
 		fi; \
-		$(X_AR) rc -s librcutils.a *.obj; \
+		$(X_AR) rc -s librcutils.a *.o*; \
 		cp -rf librcutils.a  $(UROS_DIR)/install/lib/librcutils.a; \
 		cd ..; \
 		rm -rf $(UROS_DIR)/atomic_workaround;
@@ -158,6 +162,6 @@ $(EXTENSIONS_DIR)/libmicroros.a: $(EXTENSIONS_DIR)/micro_ros_src/install patch_a
 		done; \
 		cd ..; rm -rf $$folder; \
 	done ; \
-	$(X_AR) rc -s libmicroros.a *.obj; cp libmicroros.a $(EXTENSIONS_DIR); \
+	$(X_AR) rc -s libmicroros.a *.o*; cp libmicroros.a $(EXTENSIONS_DIR); \
 	cd ..; rm -rf libmicroros; \
 	cp -R $(UROS_DIR)/install/include $(EXTENSIONS_DIR)/include;
