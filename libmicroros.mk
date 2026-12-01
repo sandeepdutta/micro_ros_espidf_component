@@ -2,7 +2,7 @@ EXTENSIONS_DIR = $(shell pwd)
 UROS_DIR = $(EXTENSIONS_DIR)/micro_ros_src
 BUILD_DIR ?= $(EXTENSIONS_DIR)/build
 
-DEBUG ?= 0
+DEBUG ?= 1
 
 ifeq ($(DEBUG), 1)
 	BUILD_TYPE = Debug
@@ -10,8 +10,12 @@ else
 	BUILD_TYPE = Release
 endif
 
-CFLAGS_INTERNAL := $(X_CFLAGS) -ffunction-sections -fdata-sections
-CXXFLAGS_INTERNAL := $(X_CXXFLAGS) -ffunction-sections -fdata-sections
+# ESP-IDF >= 6 passes compiler flags as response files (@"path/to/cflags").
+# Expand them inline (dropping quotes) so they can be substituted into the toolchain file.
+expand_rsp = $(foreach f,$(1),$(if $(filter @%,$(f)),$(shell tr -d '"' < $(subst ",,$(patsubst @%,%,$(f)))),$(f)))
+
+CFLAGS_INTERNAL := $(call expand_rsp,$(X_CFLAGS)) -ffunction-sections -fdata-sections
+CXXFLAGS_INTERNAL := $(call expand_rsp,$(X_CXXFLAGS)) -ffunction-sections -fdata-sections
 
 all: $(EXTENSIONS_DIR)/libmicroros.a
 
@@ -76,6 +80,8 @@ $(EXTENSIONS_DIR)/micro_ros_src/src:
 	git clone -b jazzy https://github.com/ros2/ros2_tracing src/ros2_tracing; \
 	git clone -b jazzy https://github.com/micro-ROS/micro_ros_utilities src/micro_ros_utilities; \
 	git clone -b jazzy https://github.com/ros2/rosidl_core src/rosidl_core; \
+	ln -s $(EXTENSIONS_DIR)/jeeves_msgs src/jeeves_msgs; \
+	ln -s $(EXTENSIONS_DIR)/audio_common_msgs src/audio_common_msgs; \
     touch src/rosidl/rosidl_typesupport_introspection_cpp/COLCON_IGNORE; \
     touch src/rcl_logging/rcl_logging_log4cxx/COLCON_IGNORE; \
     touch src/rcl_logging/rcl_logging_spdlog/COLCON_IGNORE; \
@@ -111,26 +117,26 @@ $(EXTENSIONS_DIR)/micro_ros_src/install: $(EXTENSIONS_DIR)/esp32_toolchain.cmake
 
 patch_atomic:$(EXTENSIONS_DIR)/micro_ros_src/install
 # Workaround https://github.com/micro-ROS/micro_ros_espidf_component/issues/18
-ifeq ($(IDF_TARGET),$(filter $(IDF_TARGET),esp32s2 esp32c3 esp32c6))
+ifeq ($(IDF_TARGET),$(filter $(IDF_TARGET),esp32s2 esp32c3 esp32c6 esp32s3))
 		echo $(UROS_DIR)/atomic_workaround; \
 		mkdir $(UROS_DIR)/atomic_workaround; cd $(UROS_DIR)/atomic_workaround; \
 		$(X_AR) x $(UROS_DIR)/install/lib/librcutils.a; \
-		$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_fetch_add_8; \
+		$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_fetch_add_8; \
 		if [ $(IDF_VERSION_MAJOR) -ge 4 ] && [ $(IDF_VERSION_MINOR) -ge 3 ]; then \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_load_8; \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_store_8; \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_exchange_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_load_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_store_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_exchange_8; \
 		fi; \
 		if [ $(IDF_VERSION_MAJOR) -ge 4 ] && [ $(IDF_VERSION_MINOR) -ge 4 ]; then \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_load_8; \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_store_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_load_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_store_8; \
 		fi; \
 		if [ $(IDF_VERSION_MAJOR) -ge 5 ] && [ $(IDF_VERSION_MINOR) -ge 0 ]; then \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_load_8; \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_store_8; \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_exchange_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_load_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_store_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_exchange_8; \
 		fi; \
-		$(X_AR) rc -s librcutils.a *.obj; \
+		$(X_AR) rc -s librcutils.a *.o*; \
 		cp -rf librcutils.a  $(UROS_DIR)/install/lib/librcutils.a; \
 		cd ..; \
 		rm -rf $(UROS_DIR)/atomic_workaround;
@@ -139,13 +145,13 @@ ifeq ($(IDF_TARGET),$(filter $(IDF_TARGET),esp32))
 		echo $(UROS_DIR)/atomic_workaround; \
 		mkdir $(UROS_DIR)/atomic_workaround; cd $(UROS_DIR)/atomic_workaround; \
 		$(X_AR) x $(UROS_DIR)/install/lib/librcutils.a; \
-		$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_fetch_add_8; \
+		$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_fetch_add_8; \
 		if [ $(IDF_VERSION_MAJOR) -ge 5 ] && [ $(IDF_VERSION_MINOR) -ge 3 ]; then \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_load_8; \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_store_8; \
-			$(X_STRIP) atomic_64bits.c.obj --strip-symbol=__atomic_exchange_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_load_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_store_8; \
+			$(X_STRIP) atomic_64bits.c.o* --strip-symbol=__atomic_exchange_8; \
 		fi; \
-		$(X_AR) rc -s librcutils.a *.obj; \
+		$(X_AR) rc -s librcutils.a *.o*; \
 		cp -rf librcutils.a  $(UROS_DIR)/install/lib/librcutils.a; \
 		cd ..; \
 		rm -rf $(UROS_DIR)/atomic_workaround;
@@ -161,6 +167,6 @@ $(EXTENSIONS_DIR)/libmicroros.a: $(EXTENSIONS_DIR)/micro_ros_src/install patch_a
 		done; \
 		cd ..; rm -rf $$folder; \
 	done ; \
-	$(X_AR) rc -s libmicroros.a *.obj; cp libmicroros.a $(EXTENSIONS_DIR); \
+	$(X_AR) rc -s libmicroros.a *.o*; cp libmicroros.a $(EXTENSIONS_DIR); \
 	cd ..; rm -rf libmicroros; \
 	cp -R $(UROS_DIR)/install/include $(EXTENSIONS_DIR)/include;

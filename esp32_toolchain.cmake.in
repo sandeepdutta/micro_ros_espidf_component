@@ -26,10 +26,33 @@ set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set(CMAKE_C_COMPILER @CMAKE_C_COMPILER@)
 set(CMAKE_CXX_COMPILER @CMAKE_CXX_COMPILER@)
 
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${FLAGS} ${IDF_INCLUDES}")
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-exceptions -fno-rtti ${FLAGS} ${IDF_INCLUDES}")
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${FLAGS} ${IDF_INCLUDES} -Os")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-exceptions -fno-rtti ${FLAGS} ${IDF_INCLUDES} -Os")
+
+# IDF compiler flags (e.g. picolibc -specs). CMake loads this toolchain file several
+# times and gcc rejects a repeated -specs, so only append them once.
+set(IDF_C_FLAGS "@CFLAGS@")
+set(IDF_CXX_FLAGS "@CXXFLAGS@")
+string(FIND "${CMAKE_C_FLAGS}" "${IDF_C_FLAGS}" _idf_c_pos)
+if(_idf_c_pos EQUAL -1)
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${IDF_C_FLAGS}")
+endif()
+string(FIND "${CMAKE_CXX_FLAGS}" "${IDF_CXX_FLAGS}" _idf_cxx_pos)
+if(_idf_cxx_pos EQUAL -1)
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${IDF_CXX_FLAGS}")
+endif()
 
 add_compile_definitions(ESP_PLATFORM LWIP_IPV4 LWIP_IPV6 PLATFORM_NAME_FREERTOS)
+
+# Mirror esp_libc/project_include.cmake: with picolibc in newlib-compatibility mode,
+# IDF builds with Annex K (bounds-checked *_s functions) disabled.
+if(EXISTS "@BUILD_CONFIG_DIR@/sdkconfig.h")
+    file(STRINGS "@BUILD_CONFIG_DIR@/sdkconfig.h" _picolibc_newlib_compat
+         REGEX "#define CONFIG_LIBC_PICOLIBC_NEWLIB_COMPATIBILITY 1")
+    if(_picolibc_newlib_compat)
+        add_compile_definitions(__STDC_WANT_LIB_EXT1__=0)
+    endif()
+endif()
 
 include_directories(
         "@BUILD_CONFIG_DIR@"
